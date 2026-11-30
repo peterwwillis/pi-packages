@@ -23,6 +23,7 @@ export function makeFakePermissionsService(
     getToolAccessExtractor: vi.fn(),
     getToolInputFormatter: vi.fn(),
     registerAuthorizer: vi.fn(),
+    registerPromptSurface: vi.fn(),
     ...overrides,
   };
 }

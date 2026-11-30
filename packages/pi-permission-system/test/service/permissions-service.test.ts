@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { AccessIntent } from "#src/access-intent/access-intent";
 import type { AuthorizerRegistrar } from "#src/authority/authorizer-registry";
+import {
+  type PromptSurfaceRegistrar,
+  PromptSurfaceRegistry,
+} from "#src/authority/prompt-surface";
 import { posixPathFlavor } from "#src/path/path-flavor";
 import { PathNormalizer } from "#src/path/path-normalizer";
 import { LocalPermissionsService } from "#src/service/permissions-service";
@@ -105,6 +109,7 @@ function makeService(overrides?: {
   accessExtractorRegistry?: ToolAccessExtractorRegistrar &
     ToolAccessExtractorLookup;
   authorizerRegistry?: AuthorizerRegistrar;
+  promptSurfaceRegistry?: PromptSurfaceRegistrar;
 }) {
   const resolver = overrides?.resolver ?? makeResolver();
   // The published service always answers against the parent session's cwd.
@@ -115,12 +120,15 @@ function makeService(overrides?: {
     overrides?.accessExtractorRegistry ?? makeAccessExtractorRegistry();
   const authorizerRegistry =
     overrides?.authorizerRegistry ?? makeAuthorizerRegistry();
+  const promptSurfaceRegistry =
+    overrides?.promptSurfaceRegistry ?? new PromptSurfaceRegistry();
   const service = new LocalPermissionsService(
     resolver,
     session,
     formatterRegistry,
     accessExtractorRegistry,
     authorizerRegistry,
+    promptSurfaceRegistry,
   );
   return {
     service,
@@ -128,6 +136,7 @@ function makeService(overrides?: {
     formatterRegistry,
     accessExtractorRegistry,
     authorizerRegistry,
+    promptSurfaceRegistry,
   };
 }
 

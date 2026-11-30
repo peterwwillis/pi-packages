@@ -28,6 +28,10 @@ import { PERMISSION_FORWARDING_TIMEOUT_MS } from "#src/authority/permission-forw
 import { requestPermissionDecision } from "#src/authority/permission-prompt-component";
 import { PermissionPrompter } from "#src/authority/permission-prompter";
 import {
+  configuredPromptSurface,
+  PromptSurfaceRegistry,
+} from "#src/authority/prompt-surface";
+import {
   composeServingAnnouncers,
   getServingSessionRegistry,
 } from "#src/authority/serving-registry";
@@ -111,6 +115,12 @@ export default function piPermissionSystemExtension(pi: ExtensionAPI): void {
   // AuthorizerSelection's chain resolution, so a registration is visible to
   // composition.
   const authorizerRegistry = new AuthorizerRegistry();
+  // Same shape for prompt surfaces: the service writes here, and the prompt
+  // preferences read it per ask so a settings change lands on the next prompt.
+  const promptSurfaceRegistry = new PromptSurfaceRegistry();
+  // A name the operator configured but nothing registered is reported once,
+  // not once per prompt: a typo should be visible and then stay quiet.
+  const vacantSurfaceNames = new Set<string>();
 
   // Both `configStore` and `session` are forward-declared so the logger's
   // lazy thunks can close over them without a cast or null-init holder.
@@ -193,6 +203,12 @@ export default function piPermissionSystemExtension(pi: ExtensionAPI): void {
       dialogKeys: resolveDialogKeys(configStore.current()).keys,
       promptNotifications: configStore.current().promptNotifications ?? [],
       promptTimeoutMs: configStore.current().promptTimeoutMs,
+      ...configuredPromptSurface(
+        configStore.current().promptSurface,
+        promptSurfaceRegistry,
+        vacantSurfaceNames,
+        logger,
+      ),
     }),
     requestPermissionDecision,
     forwardingDir: paths.forwardingDir,
@@ -311,6 +327,7 @@ export default function piPermissionSystemExtension(pi: ExtensionAPI): void {
       authorizerSelection,
       logger,
     ),
+    promptSurfaceRegistry,
   );
 
   // Subscribe to @gotgenes/pi-subagents' child lifecycle events so child

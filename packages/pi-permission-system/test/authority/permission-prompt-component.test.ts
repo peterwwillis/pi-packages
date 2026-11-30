@@ -19,6 +19,10 @@ import {
   presentInlinePermissionPrompt,
   requestPermissionDecision,
 } from "#src/authority/permission-prompt-component";
+import type {
+  PromptSurface,
+  PromptSurfaceView,
+} from "#src/authority/prompt-surface";
 import { DEFAULT_DIALOG_KEYS } from "#src/config/dialog-keys";
 import { DEFAULT_RENDER_BUDGET } from "#src/presentation/dialog-renderer";
 import type { PromptNotice } from "#src/presentation/prompt-notification";
@@ -399,6 +403,7 @@ describe("presentInlinePermissionPrompt", () => {
 
       expect(settled).toBe(false);
       captured.component?.handleInput("n");
+      captured.component?.handleInput("n");
       expect(await promise).toEqual({ approved: false, state: "denied" });
     });
   });
@@ -512,6 +517,146 @@ describe("presentInlinePermissionPrompt", () => {
   });
 
   describe("requestPermissionDecision dispatch", () => {
+    describe("a configured prompt surface", () => {
+      /** The preferences that activate `surface` under the name `desk`. */
+      const desk = (present: PromptSurface["present"]) => ({
+        promptSurface: { name: "desk", surface: { present } },
+      });
+
+      it("asks the surface instead of the dialog, and attributes the answer to it", async () => {
+        const present = vi.fn(async () => ({ optionId: "approveSession" }));
+        const { view, captured, terminalWrite } = makeFakeView(
+          true,
+          desk(present),
+        );
+
+        const decision = await requestPermissionDecision(view, "Title", ASK);
+
+        expect(decision).toEqual({
+          approved: true,
+          state: "approved_for_session",
+          decidedBy: { kind: "user", via: "surface", surface: "desk" },
+        });
+        // The dialog was never mounted, so the terminal was never written to.
+        expect(captured.component).toBeUndefined();
+        expect(terminalWrite).not.toHaveBeenCalled();
+        expect(present).toHaveBeenCalledTimes(1);
+      });
+
+      it("hands the surface the prompt the fallback would have shown", async () => {
+        const present = vi.fn(async () => ({ optionId: "deny" }));
+        const { view } = makeFakeView(true, desk(present));
+
+        await requestPermissionDecision(view, "Title", ASK);
+
+        const [handed, signal] = present.mock.calls[0] as unknown as [
+          PromptSurfaceView,
+          AbortSignal,
+        ];
+        expect(handed.title).toBe("Title");
+        expect(handed.message).toContain("path : /repo/secret.txt");
+        expect(handed.options.map((option) => option.id)).toEqual([
+          "approve",
+          "approveSession",
+          "deny",
+          "denyWithReason",
+        ]);
+        // The answer window owns the deadline, and the surface observes it.
+        expect(signal.aborted).toBe(false);
+      });
+
+      it("falls back to the dialog when the surface cannot show anything", async () => {
+        const present = vi.fn(async () => {
+          throw new Error("no display");
+        });
+        const { view, captured } = makeFakeView(true, desk(present));
+
+        const promise = requestPermissionDecision(view, "Title", ASK);
+        await vi.waitFor(() => expect(captured.component).toBeDefined());
+        captured.component?.handleInput("y");
+        captured.component?.handleInput("y");
+
+        expect(await promise).toEqual({
+          approved: true,
+          state: "approved",
+          decidedBy: { kind: "user", via: "dialog" },
+        });
+      });
+
+      it("falls back to the dialog when the surface withdraws", async () => {
+        const present = vi.fn(async () => undefined);
+        const { view, captured } = makeFakeView(true, desk(present));
+
+        const promise = requestPermissionDecision(view, "Title", ASK);
+        await vi.waitFor(() => expect(captured.component).toBeDefined());
+        captured.component?.handleInput("n");
+        captured.component?.handleInput("n");
+
+        expect(await promise).toEqual({
+          approved: false,
+          state: "denied",
+          decidedBy: { kind: "user", via: "dialog" },
+        });
+      });
+
+      it("falls back to the dialog rather than believing an answer it never offered", async () => {
+        const present = vi.fn(async () => ({ optionId: "approveEverything" }));
+        const { view, captured } = makeFakeView(true, desk(present));
+
+        const promise = requestPermissionDecision(view, "Title", ASK);
+        await vi.waitFor(() => expect(captured.component).toBeDefined());
+        captured.component?.handleInput("n");
+        captured.component?.handleInput("n");
+
+        expect(await promise).toEqual({
+          approved: false,
+          state: "denied",
+          decidedBy: { kind: "user", via: "dialog" },
+        });
+      });
+
+      it("lets the answer window rule when it expires while the surface is still asking", async () => {
+        const present = vi.fn(
+          (_view: PromptSurfaceView, signal: AbortSignal) =>
+            new Promise<never>((_resolve, reject) => {
+              signal.addEventListener("abort", () =>
+                reject(new Error("dismissed")),
+              );
+            }),
+        );
+        const { view } = makeFakeView(true, {
+          ...desk(present),
+          promptTimeoutMs: 5,
+        });
+
+        expect(await requestPermissionDecision(view, "Title", ASK)).toEqual({
+          approved: false,
+          state: "denied",
+          confirmationUnavailable: true,
+          decidedBy: { kind: "unanswered", timeoutMs: 5 },
+        });
+      });
+
+      it("asks the dialog when the configured name is not the registered one", async () => {
+        const present = vi.fn(async () => ({ optionId: "approve" }));
+        const { view, captured } = makeFakeView(true, {
+          promptSurface: undefined,
+        });
+
+        const promise = requestPermissionDecision(view, "Title", ASK);
+        await vi.waitFor(() => expect(captured.component).toBeDefined());
+        captured.component?.handleInput("n");
+        captured.component?.handleInput("n");
+
+        expect(await promise).toEqual({
+          approved: false,
+          state: "denied",
+          decidedBy: { kind: "user", via: "dialog" },
+        });
+        expect(present).not.toHaveBeenCalled();
+      });
+    });
+
     it("renders the inline dialog in TUI mode", async () => {
       const { view, captured } = makeFakeView(true);
       const promise = requestPermissionDecision(view, "Title", ASK);

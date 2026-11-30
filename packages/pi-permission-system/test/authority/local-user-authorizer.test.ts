@@ -166,6 +166,8 @@ describe("LocalUserAuthorizer", () => {
         mode: "tui",
         ui,
         ...makePromptPreferences(),
+        requestId: "req-123",
+        agentName: "test-agent",
         notice: {
           title: "pi \u2014 refactor-auth",
           body: "Permission Required: read",
@@ -191,6 +193,8 @@ describe("LocalUserAuthorizer", () => {
           mode: "tui",
           ui,
           ...makePromptPreferences(),
+          requestId: "req-123",
+          agentName: "test-agent",
           notice: {
             title: "pi \u2014 renamed",
             body: "Permission Required: read",
@@ -372,6 +376,8 @@ describe("LocalUserAuthorizer", () => {
           mode: "tui",
           ui,
           ...makePromptPreferences(),
+          requestId: "req-123",
+          agentName: "test-agent",
           notice: {
             title: "pi \u2014 refactor-auth",
             body: "Permission Required (Subagent): read",

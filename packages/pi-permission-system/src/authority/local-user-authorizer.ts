@@ -89,6 +89,8 @@ export class LocalUserAuthorizer implements TerminalAuthorizer {
         mode: this.deps.mode,
         ui: this.deps.ui,
         ...this.deps.getPromptPreferences(),
+        requestId: details.requestId,
+        agentName: details.agentName,
         notice: describePromptNotice(
           title,
           details.payload.request,

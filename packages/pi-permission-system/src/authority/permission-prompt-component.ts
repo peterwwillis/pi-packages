@@ -40,6 +40,12 @@ import {
   reducePrompt,
   visibleActions,
 } from "./permission-prompt-decision";
+import {
+  buildPromptSurfaceView,
+  type NamedPromptSurface,
+  type PromptSurfaceAnswer,
+  readPromptSurfaceAnswer,
+} from "./prompt-surface";
 
 /**
  * Inline `ctx.ui.custom` permission dialog for TUI sessions.
@@ -67,6 +73,10 @@ export interface PermissionPromptView extends PromptPreferences {
   ui: PermissionPromptUi;
   /** What the inline dialog's terminal notification says; the fallback ignores it. */
   notice: PromptNotice;
+  /** The ask's id, handed to a registered surface so it can correlate its log. */
+  requestId?: string;
+  /** The subagent that raised a forwarded ask; `null` for this session's own. */
+  agentName?: string | null;
 }
 
 /** Live prompt-behavior preferences read at prompt time (see `doublePressToConfirm`). */
@@ -80,6 +90,12 @@ export interface PromptPreferences {
   promptNotifications: readonly PromptNotificationChannel[];
   /** How long a shown prompt waits for an answer before it denies; absent for no timer. */
   promptTimeoutMs?: number;
+  /**
+   * The operator-named surface that asks instead of the inline dialog, resolved
+   * from `promptSurface` at prompt time. Absent means the dialog asks, which is
+   * also what an unregistered or unconfigured name resolves to.
+   */
+  promptSurface?: NamedPromptSurface;
 }
 
 /**
@@ -105,8 +121,18 @@ export async function requestPermissionDecision(
   options?: RequestPermissionOptions,
 ): Promise<PermissionPromptDecision> {
   const window = AnswerWindow.open(view.promptTimeoutMs);
-  const surface = chooseDecisionSurface(view, title, payload, options);
   try {
+    // A registered surface asks first when the operator named one. It answers
+    // for the dialog, so nothing below runs; an ask it cannot show, or an answer
+    // it cannot vouch for, resolves `undefined` and the dialog asks instead.
+    // Checked before the call so an unconfigured install keeps mounting the
+    // dialog in the same tick, exactly as it did before this seam existed.
+    const throughSurface = view.promptSurface
+      ? await askThroughSurface(view, title, payload, options, window)
+      : undefined;
+    if (throughSurface) return throughSurface;
+
+    const surface = chooseDecisionSurface(view, title, payload, options);
     const answer = await surface.ask(window);
     return answer === undefined
       ? window.expiredDecision()
@@ -114,6 +140,83 @@ export async function requestPermissionDecision(
   } finally {
     window.close();
   }
+}
+
+/**
+ * The signal a surface is handed when no answer window is configured.
+ *
+ * Nothing ever aborts it, which is the truth of a null window: the operator
+ * chose to wait for a human indefinitely, so there is no deadline for a surface
+ * to observe or shorten.
+ */
+const NO_DEADLINE: AbortSignal = new AbortController().signal;
+
+/**
+ * Ask the configured prompt surface, or `undefined` when the dialog should.
+ *
+ * Every way a surface can decline to decide — no surface configured, one that
+ * withdraws, one that throws because it cannot show anything, an answer the
+ * prompt did not offer — returns `undefined`, because the fail-safe for an ask
+ * is another ask, never a denial nobody made. A window that closed under the
+ * surface is the one case that decides without a human: the window stamps its
+ * own `unanswered` decision, exactly as it does for the dialog.
+ */
+async function askThroughSurface(
+  view: PermissionPromptView,
+  title: string,
+  payload: PromptPayload,
+  options: RequestPermissionOptions | undefined,
+  window: AnswerWindow,
+): Promise<PermissionPromptDecision | undefined> {
+  const configured = view.promptSurface;
+  if (!configured) return undefined;
+
+  const ask = buildPromptSurfaceView({
+    requestId: view.requestId,
+    title,
+    message: renderPromptMessage(view, payload),
+    request: payload.request,
+    agentName: view.agentName ?? null,
+    options,
+  });
+
+  let answer: PromptSurfaceAnswer | undefined;
+  try {
+    answer = await configured.surface.present(
+      ask,
+      window.signal ?? NO_DEADLINE,
+    );
+  } catch {
+    answer = undefined;
+  }
+
+  if (window.signal?.aborted === true) return window.expiredDecision();
+  if (answer === undefined) return undefined;
+
+  const reading = readPromptSurfaceAnswer(ask, answer);
+  if (!reading.valid) return undefined;
+
+  return {
+    ...reading.decision,
+    decidedBy: { kind: "user", via: "surface", surface: configured.name },
+  };
+}
+
+/**
+ * The prompt text a surface is shown: the fallback's own rendering.
+ *
+ * One renderer for both, so a surface that shows this text cannot contradict the
+ * `select` fallback, and no surface has to know the payload's shape to show a
+ * faithful prompt.
+ */
+function renderPromptMessage(
+  view: PermissionPromptView,
+  payload: PromptPayload,
+): string {
+  return renderPromptDialog(payload, {
+    ...view.budget,
+    width: FALLBACK_RENDER_WIDTH,
+  }).lines.join("\n");
 }
 
 /**
@@ -166,14 +269,10 @@ function askThroughFallback(
   // The fallback renders once and cannot re-render, so it neither paints nor
   // offers an expansion; it substitutes a nominal width for the terminal size
   // it is never told, and the host's own select wraps from there.
-  const rendered = renderPromptDialog(payload, {
-    ...view.budget,
-    width: FALLBACK_RENDER_WIDTH,
-  });
   return requestPermissionDecisionFromUi(
     view.ui,
     title,
-    rendered.lines.join("\n"),
+    renderPromptMessage(view, payload),
     options,
     signal,
   );

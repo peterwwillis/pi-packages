@@ -564,6 +564,17 @@ export const unifiedConfigSchema = z
     permission: permissionSchema.optional(),
     shellTools: shellToolsSchema.optional(),
     commandEffects: commandEffectsSchema.optional(),
+    promptSurface: z
+      .string()
+      .min(1)
+      .optional()
+      .meta({
+        description:
+          "The name a prompt surface registered under through PermissionsService.registerPromptSurface(name, surface), not a package name. A name nothing registered, or a surface that cannot show the ask, falls back to the inline dialog.",
+        markdownDescription:
+          "The name a **prompt surface** registered under through `PermissionsService.registerPromptSurface(name, surface)` — not the npm package name.\n\nA prompt surface shows the ask somewhere the terminal is not (a desktop dialog, a web view, a chat bridge) and answers it there; the no-dialog fallback is the built-in inline dialog.\n\n**Opt-in activation.** Registering a surface grants nothing: nothing is shown to it until you name it here. **Fail-safe fallback.** A name nothing registered, a surface that throws because it cannot show anything, or an answer that names something the prompt did not offer all fall through to the inline dialog — more prompting, never less.\n\nBecause the surface answers for the dialog, an ask it answers emits no inline dialog and no `select` fallback prompt.",
+        examples: ["zenity"],
+      }),
   })
   .meta({
     title: "PI Permission System Configuration",

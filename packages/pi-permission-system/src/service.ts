@@ -19,6 +19,7 @@
  */
 
 import type { Authorizer } from "#src/authority/authorizer";
+import type { PromptSurface } from "#src/authority/prompt-surface";
 import type { ToolAccessExtractor } from "#src/tool-input/tool-access-extractor-registry";
 import type { ToolInputFormatter } from "#src/tool-input/tool-input-formatter-registry";
 import type { PermissionCheckResult, PermissionState } from "./types";
@@ -243,6 +244,30 @@ export interface PermissionsService extends PermissionQuery {
     name: string,
     authorize: Authorizer["authorize"],
   ): () => void;
+
+  /**
+   * Offer a named **prompt surface**: a backend that shows the ask prompt where
+   * the terminal is not, and answers it there.
+   *
+   * A surface is handed the ask as data — its title, the prompt text the
+   * `select` fallback would show, the request facts, and the answers offered by
+   * their dialog action ids — and resolves one of those answers, or
+   * `undefined` to leave the ask to the inline dialog. It cannot grant anything
+   * the dialog could not: the answer is read against the options the prompt
+   * offered, through the dialog's own decision builders. Throw when the surface
+   * cannot show anything (no display, no binary); the ask then falls back to the
+   * dialog rather than denying.
+   *
+   * Registration alone shows nothing: the operator activates a surface by
+   * naming it in the `promptSurface` config (opt-in activation), and a name
+   * nothing registered falls back to the dialog. Only one surface may be
+   * registered per name — a second call for the same name throws. The returned
+   * disposer unregisters it.
+   *
+   * @param name    - Operator-facing surface name referenced from `promptSurface`.
+   * @param surface - The backend's `present(view, signal)` callback.
+   */
+  registerPromptSurface(name: string, surface: PromptSurface): () => void;
 }
 
 /**

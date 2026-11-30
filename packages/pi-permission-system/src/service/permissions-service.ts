@@ -5,6 +5,10 @@ import type {
 import { buildAccessIntentForSurface } from "#src/access-intent/input-normalizer";
 import type { Authorizer } from "#src/authority/authorizer";
 import type { AuthorizerRegistrar } from "#src/authority/authorizer-registry";
+import type {
+  PromptSurface,
+  PromptSurfaceRegistrar,
+} from "#src/authority/prompt-surface";
 import type { PathNormalizer } from "#src/path/path-normalizer";
 import type { PermissionsService } from "#src/service";
 import type {
@@ -55,6 +59,7 @@ export class LocalPermissionsService implements PermissionsService {
     private readonly accessExtractorRegistry: ToolAccessExtractorRegistrar &
       ToolAccessExtractorLookup,
     private readonly authorizerRegistry: AuthorizerRegistrar,
+    private readonly promptSurfaceRegistry: PromptSurfaceRegistrar,
   ) {}
 
   checkPermission(
@@ -130,5 +135,12 @@ export class LocalPermissionsService implements PermissionsService {
     authorize: Authorizer["authorize"],
   ): ReturnType<PermissionsService["registerAuthorizer"]> {
     return this.authorizerRegistry.register(name, authorize);
+  }
+
+  registerPromptSurface(
+    name: string,
+    surface: PromptSurface,
+  ): ReturnType<PermissionsService["registerPromptSurface"]> {
+    return this.promptSurfaceRegistry.register(name, surface);
   }
 }

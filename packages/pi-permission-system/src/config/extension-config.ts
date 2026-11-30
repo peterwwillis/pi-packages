@@ -35,6 +35,8 @@ export interface PermissionSystemExtensionConfig {
   shellTools?: ShellToolsConfig;
   /** Ordered names of registered live-authority chain links to consult before the terminal authorizer. */
   authorizerChain?: string[];
+  /** The operator-named prompt surface that asks instead of the inline dialog. */
+  promptSurface?: string;
 }
 
 /**
@@ -139,6 +141,9 @@ export function normalizePermissionSystemConfig(
   }
   if (raw.authorizerChain !== undefined) {
     result.authorizerChain = raw.authorizerChain;
+  }
+  if (raw.promptSurface !== undefined) {
+    result.promptSurface = raw.promptSurface;
   }
   return result;
 }

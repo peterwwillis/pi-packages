@@ -86,17 +86,24 @@ export interface PermissionDecisionUi {
   ): Promise<string | undefined>;
 }
 
-const APPROVE_OPTION = "Yes";
-const APPROVE_FOR_SESSION_OPTION = "Yes, for this session";
-const DENY_OPTION = "No";
-const DENY_WITH_REASON_OPTION = "No, provide reason";
+/**
+ * The labels the dialog offers.
+ *
+ * Exported so a registered prompt surface renders the same words the terminal
+ * would have shown: the wording is the dialog's, and a surface only supplies the
+ * place it appears.
+ */
+export const APPROVE_OPTION = "Yes";
+export const APPROVE_FOR_SESSION_OPTION = "Yes, for this session";
+export const DENY_OPTION = "No";
+export const DENY_WITH_REASON_OPTION = "No, provide reason";
 
 /**
  * A session-granting decision, naming its width only when it is not the
  * default — so a narrow grant serializes exactly as it did before the width
  * option existed.
  */
-function sessionApproval(
+export function sessionApproval(
   state: "approved_for_session" | "approved_for_serving_session",
   width: SessionGrantWidth,
 ): UnattributedDecision {

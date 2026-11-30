@@ -29,6 +29,16 @@ export type AutoApproveScopeKind = "own" | "forwarded" | "agent";
 export type DecisionSource =
   /** A human ruled, at the inline dialog or the `select`/`input` fallback. */
   | { kind: "user"; via: UserDecisionSurface }
+  /**
+   * A human ruled through a registered prompt surface — a desktop dialog, a
+   * web view, any backend that shows the ask somewhere the terminal is not.
+   *
+   * Distinguished from the built-in surfaces by name rather than folded into
+   * {@link UserDecisionSurface}: the built-in set is closed and every value in it
+   * is a renderer this package ships, while a surface name is registered by
+   * another extension and must survive the forwarding hop intact.
+   */
+  | { kind: "user"; via: "surface"; surface: string }
   /** A registered `authorizerChain` link ruled; `name` is the configured name. */
   | {
       kind: "authorizer";
@@ -177,6 +187,11 @@ function narrowSource(
 function narrowUser(
   candidate: Record<string, unknown>,
 ): DecisionSource | undefined {
+  if (candidate.via === "surface") {
+    return typeof candidate.surface === "string" && candidate.surface.length > 0
+      ? { kind: "user", via: "surface", surface: candidate.surface }
+      : undefined;
+  }
   const via = USER_DECISION_SURFACES.find((entry) => entry === candidate.via);
   return via ? { kind: "user", via } : undefined;
 }
