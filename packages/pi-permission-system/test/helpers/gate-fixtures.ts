@@ -289,6 +289,7 @@ export function makeGateInputs(
     getPathNormalizer?: () => PathNormalizer;
     getShellToolAliases?: () => ShellToolsConfig | undefined;
     getCommandEffects?: () => DeclaredCommandEffects;
+    getSessionId?: () => string | null;
   } = {},
 ): ToolCallGateInputs {
   return {
@@ -322,6 +323,8 @@ export function makeGateInputs(
     getCommandEffects:
       overrides.getCommandEffects ??
       vi.fn<() => DeclaredCommandEffects>(() => NO_DECLARED_COMMAND_EFFECTS),
+    getSessionId:
+      overrides.getSessionId ?? vi.fn<() => string | null>(() => null),
   };
 }
 

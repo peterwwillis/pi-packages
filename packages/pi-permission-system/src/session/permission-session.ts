@@ -24,6 +24,7 @@ import {
   getActiveAgentName,
   getActiveAgentNameFromSystemPrompt,
 } from "./active-agent";
+import { readSessionId } from "./session-identity";
 import type { SessionRules } from "./session-rules";
 
 /**
@@ -113,6 +114,7 @@ export class PermissionSession implements ToolCallGateInputs {
     this.permissionManager.configureForCwd(
       projectTrusted ? ctx.cwd : undefined,
     );
+    this.permissionManager.configureForSession(readSessionId(ctx));
     this.skillEntries = [];
     this.toolSurfaceBaseline.reset();
     this.activate(ctx);
@@ -140,6 +142,9 @@ export class PermissionSession implements ToolCallGateInputs {
   reload(projectTrusted: boolean): void {
     this.permissionManager.configureForCwd(
       projectTrusted ? this.context?.cwd : undefined,
+    );
+    this.permissionManager.configureForSession(
+      this.context === null ? null : readSessionId(this.context),
     );
     this.skillEntries = [];
     // The tool-surface baseline deliberately survives a reload: a reload is
@@ -282,5 +287,16 @@ export class PermissionSession implements ToolCallGateInputs {
    */
   getPathNormalizer(): PathNormalizer {
     return this.pathNormalizer;
+  }
+
+  // ── Session identity ──────────────────────────────────────────────────
+
+  /**
+   * This node's own session id, which `$PI_SESSION_ID` resolves to in the bash
+   * path projection and which the `{session_id}` pattern token expands to.
+   * `null` when the host exposes none (ephemeral session).
+   */
+  getSessionId(): string | null {
+    return this.context === null ? null : readSessionId(this.context);
   }
 }

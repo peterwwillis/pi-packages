@@ -251,7 +251,11 @@ describe("ToolCallGatePipeline", () => {
       expect(mockBashProgramParse).toHaveBeenCalledWith(
         "echo hello",
         expect.any(PathNormalizer),
-        { workdir: undefined, commandEffects: NO_DECLARED_COMMAND_EFFECTS },
+        {
+          workdir: undefined,
+          commandEffects: NO_DECLARED_COMMAND_EFFECTS,
+          sessionId: null,
+        },
       );
     });
 
@@ -287,7 +291,11 @@ describe("ToolCallGatePipeline", () => {
       expect(mockBashProgramParse).toHaveBeenCalledWith(
         "cat id_rsa",
         expect.any(PathNormalizer),
-        { workdir: undefined, commandEffects: NO_DECLARED_COMMAND_EFFECTS },
+        {
+          workdir: undefined,
+          commandEffects: NO_DECLARED_COMMAND_EFFECTS,
+          sessionId: null,
+        },
       );
     });
   });
@@ -317,7 +325,34 @@ describe("ToolCallGatePipeline", () => {
       expect(mockBashProgramParse).toHaveBeenCalledWith(
         "git log ~/x",
         expect.any(PathNormalizer),
-        { workdir: undefined, commandEffects: declared },
+        { workdir: undefined, commandEffects: declared, sessionId: null },
+      );
+    });
+  });
+
+  describe("evaluate — session id", () => {
+    it("hands this session's id to BashProgram.parse", async () => {
+      const sessionId = "c8467383-907d-484a-9252-16564ee2139f";
+      const inputs = makeGateInputs({ getSessionId: () => sessionId });
+      const { runner } = makeGateRunner();
+      const pipeline = new ToolCallGatePipeline(
+        makeResolver(makeCheckResult()),
+        inputs,
+      );
+
+      await pipeline.evaluate(
+        makeTcc({ input: { command: "echo x > ~/x" } }),
+        runner,
+      );
+
+      expect(mockBashProgramParse).toHaveBeenCalledWith(
+        "echo x > ~/x",
+        expect.any(PathNormalizer),
+        {
+          workdir: undefined,
+          commandEffects: NO_DECLARED_COMMAND_EFFECTS,
+          sessionId,
+        },
       );
     });
   });
@@ -352,7 +387,11 @@ describe("ToolCallGatePipeline", () => {
       expect(mockBashProgramParse).toHaveBeenCalledWith(
         "npm install",
         expect.any(PathNormalizer),
-        { workdir: undefined, commandEffects: NO_DECLARED_COMMAND_EFFECTS },
+        {
+          workdir: undefined,
+          commandEffects: NO_DECLARED_COMMAND_EFFECTS,
+          sessionId: null,
+        },
       );
     });
 
@@ -375,7 +414,11 @@ describe("ToolCallGatePipeline", () => {
       expect(mockBashProgramParse).toHaveBeenCalledWith(
         "cat file",
         expect.any(PathNormalizer),
-        { workdir: "/etc", commandEffects: NO_DECLARED_COMMAND_EFFECTS },
+        {
+          workdir: "/etc",
+          commandEffects: NO_DECLARED_COMMAND_EFFECTS,
+          sessionId: null,
+        },
       );
     });
 

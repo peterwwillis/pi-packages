@@ -29,6 +29,7 @@ import {
   isSurfaceFullyDenied,
 } from "./rule";
 import { composeScopes } from "./scope-composition";
+import { expandSessionTokens } from "./session-token";
 import {
   composeRuleset,
   synthesizeBaseline,
@@ -71,6 +72,8 @@ type ResolvedPermissions = {
  */
 export interface ScopedPermissionManager {
   configureForCwd(cwd: string | undefined | null): void;
+  /** The session id `{session_id}` expands to; `null` leaves tokens inert. */
+  configureForSession(sessionId: string | null): void;
   /**
    * Unified resolution entry point (Phase 6 Step 6, #478).
    *
@@ -110,6 +113,8 @@ export interface PermissionManagerOptions {
 
 export class PermissionManager implements ScopedPermissionManager {
   private readonly agentDir: string | undefined;
+  /** This node's session id, for the `{session_id}` pattern token. */
+  private sessionId: string | null = null;
   private readonly flavor: PathFlavor;
   private readonly configFiles: ConfigFileSource;
   private loader: PolicyLoader;
@@ -148,6 +153,20 @@ export class PermissionManager implements ScopedPermissionManager {
         derivePolicyLoaderOptions(this.agentDir, cwd, this.configFiles),
       );
     }
+    this.resolvedPermissionsCache.clear();
+  }
+
+  /**
+   * Set the session id that `{session_id}` in a path pattern expands to, and
+   * clear the resolved-permissions cache so the next read recomposes.
+   *
+   * A session switch or a fork changes the id, so this is called on every
+   * session (re)start beside {@link configureForCwd}. `null` (a host with no
+   * session id) leaves every token unexpanded, which makes the rules carrying
+   * it inert rather than permissive.
+   */
+  configureForSession(sessionId: string | null): void {
+    this.sessionId = sessionId;
     this.resolvedPermissionsCache.clear();
   }
 
@@ -202,10 +221,13 @@ export class PermissionManager implements ScopedPermissionManager {
 
     // The baseline reads the rules as written, so a relocated `allow` on one Pi
     // MCP tool does not newly open the proxy's discovery targets.
-    const composedRules = composeRuleset(
-      synthesizeDefaults(universalFallback.action, universalFallback.origin),
-      synthesizeBaseline(composed.writtenRules),
-      composed.rules,
+    const composedRules = expandSessionTokens(
+      composeRuleset(
+        synthesizeDefaults(universalFallback.action, universalFallback.origin),
+        synthesizeBaseline(composed.writtenRules),
+        composed.rules,
+      ),
+      this.sessionId,
     );
 
     // Fail closed when a flooring scope's config is invalid: floor every

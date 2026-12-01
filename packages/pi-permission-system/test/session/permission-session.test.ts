@@ -129,6 +129,17 @@ describe("PermissionSession", () => {
       expect(pm.configureForCwd).toHaveBeenCalledWith("/new/project");
     });
 
+    it("configures the injected PermissionManager for the session id", () => {
+      const pm = makePermissionManager();
+      const { session } = createSession({ permissionManager: pm });
+
+      session.resetForNewSession(makeCtx(), true);
+
+      // `{session_id}` in a path pattern expands to this, and `$PI_SESSION_ID`
+      // in a command projects to it.
+      expect(pm.configureForSession).toHaveBeenCalledWith("test-session");
+    });
+
     it("withholds the project cwd (global-only) when the project is untrusted", () => {
       const pm = makePermissionManager();
       const { session } = createSession({ permissionManager: pm });

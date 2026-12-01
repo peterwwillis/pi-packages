@@ -47,16 +47,26 @@ export class ShellVariables {
    * first; a prefix assignment and an operator read (`${HOME:-x}`) count
    * although neither rebinds the current shell, which costs only the
    * projection of a program already spelling the name oddly.
+   *
+   * `sessionId` is this node's own id, read only for `$PI_SESSION_ID`; `null`
+   * (an ephemeral session) leaves that name unresolved, which keeps the
+   * projection fail-closed rather than guessing.
    */
-  static scan(roots: readonly TSNode[]): ShellVariables {
+  static scan(
+    roots: readonly TSNode[],
+    sessionId: string | null = null,
+  ): ShellVariables {
     const rebound = new Set<string>();
     for (const root of roots) collectRebound(root, rebound, false);
-    return rebound.size === 0
+    return rebound.size === 0 && sessionId === null
       ? ShellVariables.UNREBOUND
-      : new ShellVariables(rebound);
+      : new ShellVariables(rebound, sessionId);
   }
 
-  private constructor(private readonly rebound: ReadonlySet<string>) {}
+  private constructor(
+    private readonly rebound: ReadonlySet<string>,
+    private readonly sessionId: string | null = null,
+  ) {}
 
   /**
    * The value of a plain `$NAME` / `${NAME}` reference, or `null` when the
@@ -72,6 +82,7 @@ export class ShellVariables {
   resolveReference(node: TSNode): string | null {
     const name = plainVariableName(node);
     if (name === null || this.rebound.has(name)) return null;
+    if (name === SESSION_VARIABLE) return this.sessionId;
     return RESOLVABLE_VARIABLES.get(name)?.() ?? null;
   }
 
@@ -143,6 +154,28 @@ const RESOLVABLE_VARIABLES: ReadonlyMap<string, () => string> = new Map([
 ]);
 
 /**
+ * The one resolvable name whose value belongs to the running session rather
+ * than to the host: `$PI_SESSION_ID`, which Pi sets for every shell command.
+ *
+ * It is resolved from the session id the gate was constructed with, never from
+ * the process environment: an in-process neighbour (a subagent, another tab) has
+ * its own id, so reading the ambient environment would answer with somebody
+ * else's. A program that rebinds it is unresolvable, exactly as `HOME` is.
+ *
+ * Resolving it is what makes `"$HOME/.cache/tmp/pi/$PI_SESSION_ID/x"` a path the
+ * path surfaces can see at all; a policy scoped to the session (the
+ * `{session_id}` pattern token) is only enforceable against a token the
+ * projection resolved.
+ */
+const SESSION_VARIABLE = "PI_SESSION_ID";
+
+/** Every name {@link ShellVariables} can settle, for rebinding detection. */
+const RESOLVABLE_NAMES: ReadonlySet<string> = new Set([
+  ...RESOLVABLE_VARIABLES.keys(),
+  SESSION_VARIABLE,
+]);
+
+/**
  * Record each resolvable name `node` binds.
  *
  * `bindsNames` holds beneath a builtin that binds the names it is handed
@@ -159,7 +192,7 @@ function collectRebound(
     return;
   }
   const bindsNames = bindsNamesBeneath(node, inheritedBindsNames);
-  if (node.type === "variable_name" && RESOLVABLE_VARIABLES.has(node.text)) {
+  if (node.type === "variable_name" && RESOLVABLE_NAMES.has(node.text)) {
     rebound.add(node.text);
   }
   if (bindsNames && NAME_ARGUMENT_TYPES.has(node.type)) {
@@ -167,7 +200,7 @@ function collectRebound(
     if (name) rebound.add(name);
   }
   if (node.type === "command" && UNSEEN_CODE_COMMANDS.has(commandName(node))) {
-    for (const name of RESOLVABLE_VARIABLES.keys()) rebound.add(name);
+    for (const name of RESOLVABLE_NAMES) rebound.add(name);
   }
   for (let i = 0; i < node.childCount; i++) {
     const child = node.child(i);

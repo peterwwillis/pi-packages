@@ -58,6 +58,13 @@ export interface ToolCallGateInputs {
    * command's path operands route by their declared effect.
    */
   getCommandEffects(): DeclaredCommandEffects;
+  /**
+   * This node's own session id, or `null` when the host exposes none. Handed to
+   * {@link BashProgram.parse} so `$PI_SESSION_ID` in a command resolves to the
+   * session the gate is deciding for — never to a neighbour's id, and never to
+   * an inherited environment value.
+   */
+  getSessionId(): string | null;
 }
 
 /**
@@ -98,6 +105,7 @@ export class ToolCallGatePipeline {
       ? await BashProgram.parse(shell.command, normalizer, {
           workdir: shell.workdir,
           commandEffects: this.inputs.getCommandEffects(),
+          sessionId: this.inputs.getSessionId(),
         })
       : null;
 

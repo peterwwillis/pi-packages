@@ -96,6 +96,7 @@ export function makeForwarding(): ForwardingController {
 export function makeFakePermissionManager() {
   return {
     configureForCwd: vi.fn<(cwd: string | undefined | null) => void>(),
+    configureForSession: vi.fn<(sessionId: string | null) => void>(),
     check: vi
       .fn<
         (

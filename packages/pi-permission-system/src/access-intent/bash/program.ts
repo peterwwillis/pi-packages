@@ -30,6 +30,12 @@ export interface BashParseOptions {
    * pure-reader core proves nothing about. Absent means none.
    */
   readonly commandEffects?: DeclaredCommandEffects;
+  /**
+   * This node's own session id, which `$PI_SESSION_ID` in a command resolves
+   * to in the path projection. Absent (an ephemeral session) leaves the name
+   * unresolved, so a policy scoped to the session does not match by accident.
+   */
+  readonly sessionId?: string | null;
 }
 
 /**
@@ -108,7 +114,10 @@ export class BashProgram {
     try {
       return withSalvagedRoots(tree.rootNode, parser, (salvaged) => {
         const words = new WordReader(
-          ShellVariables.scan([tree.rootNode, ...salvaged]),
+          ShellVariables.scan(
+            [tree.rootNode, ...salvaged],
+            options?.sessionId ?? null,
+          ),
         );
         const { externalAccesses, ruleCandidates, argumentSpellings } =
           new BashPathResolver(

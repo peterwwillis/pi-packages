@@ -1005,11 +1005,12 @@ Quoting is understood, so `ls "$HOME/x"` and `ls $HOME/x` are treated alike.
 What the bash projection resolves:
 
 - Absolute, home-relative (`~/`), parent-traversal (`../`), and separator-bearing tokens, plus redirect targets (`> out.txt`, including a file the redirect creates) and values embedded in long options (`--file=/tmp/patterns`).
-- The plain shell variables `$HOME` / `${HOME}` and `$PWD` / `${PWD}`, so `$HOME/x` is gated exactly as `~/x` and the literal absolute spelling, whether or not the target exists, as long as the command does not reassign them.
+- The plain shell variables `$HOME` / `${HOME}`, `$PWD` / `${PWD}`, and `$PI_SESSION_ID` / `${PI_SESSION_ID}`, so `$HOME/x` is gated exactly as `~/x` and the literal absolute spelling, whether or not the target exists, as long as the command does not reassign them.
+  `$PI_SESSION_ID` resolves to the id of the session the gate is deciding for — never to an inherited environment value, and never to a neighbouring session's id.
 - Relative tokens, against the working directory produced by folding literal current-shell `cd` commands.
 - A bare token (`cat id_rsa`) when it names an existing filesystem entry.
 
-What it deliberately does not resolve: any other variable (`$CONFIG_DIR`), a command substitution (`$(cmd)`), an expansion carrying an operator (`${HOME:-/tmp}`), a variable reached through an assignment (`CURRENT="$HOME"; ls "$CURRENT"`), and `$HOME`, `$PWD`, or a leading `~` in a command that reassigns the variable anywhere (`HOME=/etc; cat "$HOME/shadow"`), including through `read`, `unset`, `eval`, or `source`.
+What it deliberately does not resolve: any other variable (`$CONFIG_DIR`), a command substitution (`$(cmd)`), an expansion carrying an operator (`${HOME:-/tmp}`), a variable reached through an assignment (`CURRENT="$HOME"; ls "$CURRENT"`), and `$HOME`, `$PWD`, or `$PI_SESSION_ID` in a command that reassigns the variable anywhere (`HOME=/etc; cat "$HOME/shadow"`), including through `read`, `unset`, `eval`, or `source`.
 A non-literal `cd` (`cd "$DIR"`) makes the working directory unknown, after which relative tokens are kept literal rather than resolved against a guess.
 Commands whose payload is opaque (`bash -c`, `eval`, `sudo`, `xargs`) are floored to `ask` instead of projected.
 The governing record is [ADR 0009](https://github.com/gotgenes/pi-packages/blob/main/packages/pi-permission-system/docs/decisions/0009-bash-path-projection-completeness-contract.md), which states what the projection guarantees and which gaps are accepted residuals rather than bugs.
@@ -1446,6 +1447,44 @@ Prompts, the review log, and the `permissions:decision` event now name the direc
 
 One cross-version note for subagent permission forwarding: a child running a newer version sends a directional surface to a parent running an older one, which has no such rules and falls back to its default — more prompting, never less.
 Upgrade the parent session to match.
+
+### Session Token in Patterns
+
+A policy is static, so it cannot name "the directory belonging to the session running right now".
+A path pattern may therefore carry the literal token `{session_id}`, which is replaced by the running session's own id when that session's ruleset is composed:
+
+```jsonc
+{
+  "permission": {
+    "external_directory_write": {
+      "*": "ask",
+      "~/.cache/tmp/pi/{session_id}": "allow",
+      "~/.cache/tmp/pi/{session_id}/*": "allow"
+    }
+  }
+}
+```
+
+That grants the current session's temp tree and nothing beside it: a sibling session's directory stays unmatched and keeps asking.
+The token is one ordinary literal in an otherwise ordinary wildcard pattern — `*` still recurses, so `…/{session_id}/*` covers every file beneath the session's directory however deep, while the second pattern is what covers the directory entry itself (`mkdir`).
+
+Three properties are the reason this is safe to write in a policy file:
+
+- **Expanded per node, at composition.**
+  Each Pi session composes its own ruleset, so an in-process subagent expands the token to *its* id, and a neighbouring tab to its own.
+  The id is never read from the environment.
+- **Only an id-shaped value is substituted.**
+  The id is spliced into a *pattern*, so an id carrying `*` or `?` would widen the rule it appears in.
+  Anything outside `[A-Za-z0-9._-]` is refused.
+- **No id, no expansion.**
+  An ephemeral session leaves the token in place; a pattern containing it then matches no real path, so the rule is inert and the check falls through to the catch-all.
+  The failure mode is an extra prompt, never a silent grant.
+
+The log, the prompt, and `/permission-system show` name the expanded pattern, so what decided a check is what you read.
+
+When the policy is scoped this way, spell the path so the gate can see it: `"$HOME/.cache/tmp/pi/$PI_SESSION_ID/work"`.
+`$PI_SESSION_ID` is one of the variables the bash path projection resolves (alongside `$HOME` and `$PWD`), so the token names the real directory and matches `{session_id}`.
+A path reached through an alias (`T=…; echo x > "$T/x"`) is *not* projected at all — see [the projection's contract](decisions/0009-bash-path-projection-completeness-contract.md) — so a session-scoped rule cannot be the thing that stops it.
 
 ### Home Directory Expansion in Patterns
 
