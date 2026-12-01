@@ -246,6 +246,7 @@ const OVERRIDE_WINS_KEYS = [
   "authorizerChain",
   "permissionDialogKeys",
   "promptNotifications",
+  "promptSurface",
 ] as const;
 
 /**
